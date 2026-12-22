@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How StarCraft II Finds Its Way: an interactive reconstruction</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="layout">
+
+<!-- ================================================================ STORY -->
+<article id="story">
+  <header class="masthead">
+    <div class="mast-top">
+      <p class="kicker"><span lang="en">Interactive explainer</span><span lang="zh">交互式解读</span></p>
+      <button class="lang-toggle-story" data-i18n="lang.switch">中文</button>
+    </div>
+    <h1><span lang="en">How StarCraft&nbsp;II finds its way</span><span lang="zh">星际争霸&nbsp;II 如何寻路</span></h1>
+    <p class="dek">
+      <span lang="en">Navigation meshes, A*, string pulling and a crowd of pushy units: a working reconstruction of the pathfinding design Blizzard described at GDC 2011.</span>
+      <span lang="zh">导航网格、A*、拉绳算法，再加上一群会互相推挤的单位：根据暴雪在 GDC 2011 上介绍的寻路设计，做一个能运行的复原。</span>
+    </p>
+    <div class="howto">
+      <ol class="howto-steps" aria-hidden="true"><li>1</li><li>2</li><li>3</li><li>…</li><li>9</li></ol>
+      <p lang="zh"><b>这是一条 9 章的故事线。</b>向下滚动阅读，右侧沙盒会跟着切换到每一章的场景：图层、工具和镜头都会自动设好。顶部的章节编号显示你读到哪里，点击可以跳转；想自己动手探索时，关掉<b>跟随故事线</b>开关即可。</p>
+      <p lang="en"><b>This post is a storyline in 9 chapters.</b> Scroll to read, and the sandbox on the right switches to each chapter's scene: layers, tool and camera are set for you. The numbered steps at the top of the sandbox show where you are, and you can click one to jump there. To explore on your own, switch off <b>Follow the storyline</b>.</p>
+    </div>
+  </header>
+
+  <!-- 1 ---------------------------------------------------------------->
+  <section class="chapter" id="intro"
+    data-view='{"layers":["terrain","units","path"],"tool":"command","camera":[24,18,2]}'>
+    <h2><span lang="en">One click, a hundred units</span><span lang="zh">一次点击，上百个单位</span></h2>
+    <div lang="en">
+      <p>StarCraft II asks its engine to move a hundred or more units at once: up ramps, through chokes, around buildings that appear in the middle of a fight, and into each other. In a GDC 2011 AI Summit talk, <em>AI Navigation: It's Not a Solved Problem – Yet</em>, Blizzard's James Anhalt described how the game does it.</p>
+      <p>Blizzard never published a write-up. This post rebuilds the design from summaries of that talk, from the unit data in the game's map editor, and from how the game visibly behaves. Where a detail is our own choice, we say so.</p>
+      <p>The design splits the problem in two:</p>
+      <ul>
+        <li><strong>Global planning</strong>, once per order: which way should this unit go? A navigation mesh of triangles, an A* search over it, and a funnel pass that turns the chain of triangles into a short path.</li>
+        <li><strong>Local steering</strong>, every simulation tick: how does it get along with everyone else? Units are not part of the mesh at all. They avoid and push each other with flocking-style steering.</li>
+      </ul>
+      <p>The sandbox beside this text runs all of it, live, on an original four-player map laid out like a ladder map: main bases on high ground, a ramp down to each natural expansion, mineral lines, geysers, and mid-level plateaus. As you scroll, it switches to the layers each section is about. You can change them at any time in the <b>Layers</b> panel, or switch off <b>Follow the storyline</b> at the top of the sandbox and explore freely.</p>
+    </div>
+    <div lang="zh">
+      <p>星际争霸 II 经常要让引擎同时移动上百个单位：上下斜坡、穿过狭口、绕开战斗中突然落下的建筑，还要处理单位之间的拥挤。在 GDC 2011 AI 峰会的演讲 <em>AI Navigation: It's Not a Solved Problem – Yet</em> 中，暴雪的 James Anhalt 介绍了游戏是怎么做到的。</p>
+      <p>暴雪从未发布过正式的技术文档。本文根据这场演讲的整理资料、游戏地图编辑器里的单位数据，以及游戏中能直接观察到的行为来复原这套设计。凡是我们自己做的选择，都会明确标出。</p>
+      <p>这套设计把问题拆成两层：</p>
+      <ul>
+        <li><strong>全局规划</strong>，每下一次命令执行一次：这个单位该走哪条路？在三角形组成的导航网格上做 A* 搜索，再用漏斗算法把三角形链变成一条短路径。</li>
+        <li><strong>局部转向</strong>，每个模拟帧执行一次：它怎么和其他单位相处？单位根本不在网格里，它们靠类似鸟群的转向规则互相避让和推挤。</li>
+      </ul>
+      <p>旁边的沙盒实时运行了这一切。地图是我们原创的四人地图，按天梯图的惯例布局：高地上的主基地、通往分矿的斜坡、矿区、气矿和中层平台。随着你往下读，沙盒会切换到每一节讨论的图层。你可以随时在<b>图层</b>面板中修改，或关掉沙盒顶部的<b>跟随故事线</b>开关，自由探索。</p>
+    </div>
+    <div class="try">
+      <p class="try-h"><span lang="en">Try it</span><span lang="zh">动手试试</span></p>
+      <p lang="en">Player 1's army is already selected in the top-left main. Right-click down in the natural, below the ramp. Use the <b>+</b>/<b>−</b> buttons on the map (or pinch) to zoom, and drag the minimap to pan.</p>
+      <p lang="zh">左上角主基地里，玩家 1 的部队已被选中。在斜坡下方的分矿处点右键，让它们下坡。用地图上的 <b>+</b>/<b>−</b> 按钮（或双指捏合）缩放，拖动小地图平移。</p>
+    </div>
+  </section>
+
+  <!-- 2 ---------------------------------------------------------------->
+  <section class="chapter" id="mesh"
+    data-view='{"layers":["terrain","cdt","units"],"tool":"building","camera":[56,36,1]}'>
+    <h2><span lang="en">Carving the map into triangles</span><span lang="zh">把地图切成三角形</span></h2>
+    <div lang="en">
+      <p>A grid is the obvious way to describe walkable ground, and StarCraft II does keep one, for building placement. Pathfinding runs on something coarser: a <strong>navigation mesh</strong>, built as a <strong>constrained Delaunay triangulation</strong> (CDT).</p>
+      <ul>
+        <li><strong>Delaunay.</strong> Of all the ways to triangulate a set of points, it picks the one in which no point lies inside any triangle's circumcircle. That rule avoids long, thin sliver triangles. Hover over a triangle to see its circumcircle: no other vertex is inside it, except on the far side of an orange edge, where the constraint takes priority.</li>
+        <li><strong>Constrained.</strong> Obstacle outlines (orange) are forced to be triangle edges: cliffs, minerals, geysers, rocks and buildings. Every triangle is then either fully walkable or fully blocked.</li>
+      </ul>
+      <p>High and low ground need no special treatment. A cliff is simply an impassable band around a plateau, open only at its ramps, so for a ground unit the plateau and the ground below are connected only through the ramp.</p>
+      <p>The payoff is size. This map is 112 × 72 = 8,064 cells, and the mesh covers it with roughly 1,300 triangles, most of them packed around mineral lines. Open ground needs only a few big ones. A* has far fewer nodes to visit, and paths are not limited to eight grid directions.</p>
+      <p>Buildings come and go during a game. According to summaries of the talk, the mesh for the static terrain is computed once and cached. When a building is placed or destroyed, the game starts again from that cached base and re-inserts the current buildings. Units are never inserted. The sandbox simply rebuilds everything (see the stats under the map).</p>
+      <p class="aside">Our CDT: Bowyer–Watson insertion, then Sloan's edge-flip recovery of the obstacle edges, then Lawson flips to restore the Delaunay property. Every vertex sits on the integer grid, so the geometric tests are exact.</p>
+    </div>
+    <div lang="zh">
+      <p>用网格描述可行走区域是最直接的做法，星际争霸 II 也确实保留了一张网格，但只用于建筑摆放。寻路用的是更粗粒度的结构：<strong>导航网格</strong>，由<strong>约束 Delaunay 三角剖分</strong>（CDT）构建。</p>
+      <ul>
+        <li><strong>Delaunay。</strong>在一组点的所有三角剖分方式中，它选出任何三角形的外接圆内都不含其他点的那一种。这条规则能避免又细又长的“针状”三角形。把鼠标停在一个三角形上就能看到它的外接圆：圆内没有其他顶点，除非那个顶点在橙色边的另一侧，那时约束优先。</li>
+        <li><strong>约束。</strong>障碍物的轮廓（橙色）被强制作为三角形的边：悬崖、矿、气矿、岩石和建筑。于是每个三角形要么完全可走，要么完全被挡住。</li>
+      </ul>
+      <p>高地和低地不需要特殊处理。悬崖就是平台四周一圈不可通行的带状区域，只在斜坡处留出开口。所以对地面单位来说，平台和下方地面只通过斜坡相连。</p>
+      <p>好处在于规模。这张地图有 112 × 72 = 8,064 个格子，而网格只用了大约 1,300 个三角形，其中大部分挤在矿区周围，开阔地只需要几个大三角形。A* 要访问的节点少得多，路径也不再局限于网格的八个方向。</p>
+      <p>对局中建筑会不断出现和消失。根据演讲的整理资料，静态地形的网格只计算一次并缓存起来。每当放下或摧毁一个建筑，游戏就从缓存的基础网格重新开始，再插入当前所有建筑。单位从不插入网格。沙盒则直接全部重建（耗时见地图下方的统计）。</p>
+      <p class="aside">我们的 CDT 实现：先用 Bowyer–Watson 逐点插入，再用 Sloan 的翻边法恢复障碍边，最后用 Lawson 翻边恢复 Delaunay 性质。所有顶点都在整数网格上，因此几何判断是精确的。</p>
+    </div>
+    <div class="try">
+      <p class="try-h"><span lang="en">Try it</span><span lang="zh">动手试试</span></p>
+      <p lang="en"><b>Building</b> tool: click to place, right-click to remove. <b>Blocker</b> tool: click corners to draw a piece of terrain, then click the first corner to close it. Watch the triangles re-form around every change.</p>
+      <p lang="zh"><b>建筑</b>工具：左键放置，右键移除。<b>地形障碍</b>工具：依次点击顶点画出一块地形，再点第一个顶点闭合。观察每次修改后三角形如何重新生成。</p>
+    </div>
+  </section>
+
+  <!-- 3 ---------------------------------------------------------------->
+  <section class="chapter" id="clearance"
+    data-view='{"layers":["terrain","cdt","clearance","units"],"tool":"building","size":"ultralisk","camera":[17,18,3]}'>
+    <h2><span lang="en">How big is a unit?</span><span lang="zh">单位有多大？</span></h2>
+    <div lang="en">
+      <p>Units are discs, and they come in sizes. The five unit types here are named after well-known units from the three races, from the Zergling and Marine (radius ≈ 0.375 cells) up to the Thor (≈ 1.25). Sizes and speeds approximate the game's values; the icons are simple drawings of our own. A path for a Zergling can hug a corner, but a Thor needs room.</p>
+      <p>The textbook approach is to grow every obstacle by the unit's radius (the red band) and plan for a single point in the space that is left. That needs one mesh per unit size, rebuilt every time a building goes up. Summaries of the talk say StarCraft II keeps a single mesh and accounts for radius during the search and the smoothing.</p>
+      <p>We borrow the method from Demyen &amp; Buro (2006). For every triangle, precompute the widest disc that can pass between each pair of its edges. A* then refuses to step through a triangle that is too narrow for the unit it is planning for. The dashed red arcs mark the crossings that are closed to the current unit type.</p>
+      <p>This is exactly what a wall-off exploits. Players block the top of their main ramp with buildings and leave a gap that small units can use but big ones can't.</p>
+    </div>
+    <div lang="zh">
+      <p>单位是圆盘，而且大小各不相同。这里的五种单位以三个种族的代表单位命名，从跳虫和陆战队员（半径约 0.375 格）到雷神（约 1.25 格）。尺寸和速度近似游戏中的数值，图标是我们自己画的简单示意。跳虫的路径可以贴着拐角走，雷神则需要更多空间。</p>
+      <p>教科书式的做法是把每个障碍物按单位半径向外膨胀（红色带），然后把单位当作一个点，在剩下的空间里规划。但那样每种尺寸都需要一张网格，而且每次造建筑都要重建。根据演讲的整理资料，星际争霸 II 只保留一张网格，在搜索和路径平滑阶段再考虑半径。</p>
+      <p>我们借用 Demyen 与 Buro（2006）的方法：为每个三角形预先计算能从它任意两条边之间穿过的最大圆盘。A* 在为某个单位规划时，会拒绝穿过对它来说太窄的三角形。红色虚线弧标出了对当前单位类型关闭的通道。</p>
+      <p>这正是“堵口”所利用的原理：玩家用建筑堵住主基地斜坡的顶端，留下一个小单位能过、大单位过不去的缺口。</p>
+    </div>
+    <div class="try">
+      <p class="try-h"><span lang="en">Try it</span><span lang="zh">动手试试</span></p>
+      <p lang="en">Switch unit types, or select units on the map with the Command tool (the band follows the largest one selected), and watch the red band and marks change. Then send one of each down player 1's main ramp: each unit plans for its own size, so the big ones keep further from the cliffs. Want to see a wall-off? Place a 2×2 and a 3×3 building at the top of the ramp with the Building tool, leave a one-cell gap, and send them again. Zergling, Marine and Zealot fit through; Ultralisk and Thor don't.</p>
+      <p lang="zh">切换单位类型，或用“指挥”工具在地图上选中单位（红色带按所选单位中最大的那个计算），观察红色带和红色标记的变化。然后每种单位派一个走下玩家 1 的主基地斜坡：每个单位按自己的尺寸规划路径，大单位会离悬崖更远。想看堵口的效果？用“建筑”工具在斜坡顶端放一个 2×2 和一个 3×3 的建筑，留出一格宽的缺口，再派一次。跳虫、陆战队员和狂热者能通过，雷兽和雷神不能。</p>
+      <p class="btns">
+        <button data-action="size:zergling"><span lang="en">Zergling</span><span lang="zh">跳虫</span></button>
+        <button data-action="size:zealot"><span lang="en">Zealot</span><span lang="zh">狂热者</span></button>
+        <button data-action="size:ultralisk"><span lang="en">Ultralisk</span><span lang="zh">雷兽</span></button>
+        <button data-action="size:thor"><span lang="en">Thor</span><span lang="zh">雷神</span></button>
+        <button class="primary" data-action="demo:sizes"><span lang="en">Send one of each down the ramp</span><span lang="zh">每种派一个下坡</span></button>
+      </p>
+    </div>
+  </section>
+
+  <!-- 4 ---------------------------------------------------------------->
+  <section class="chapter" id="astar"
+    data-view='{"layers":["terrain","cdt","search"],"tool":"probe","size":"zealot","probe":[22,8,31,22],"camera":[25,16,2.4],"play":"astar"}'>
+    <h2><span lang="en">Searching the triangles</span><span lang="zh">在三角形上搜索</span></h2>
+    <div lang="en">
+      <p>With the mesh in place, finding a route is a graph search. The A* layer replays it step by step when you arrive here.</p>
+      <p><strong>What is a node?</strong> Here a search node is an edge of the mesh, "triangle <i>t</i>, entered through edge <i>k</i>", drawn as a dot at the edge's midpoint. Whether a unit fits through a triangle depends on both the edge it comes in by and the edge it leaves by, so the node has to remember its entry edge.</p>
+      <p><strong>How the search proceeds.</strong> A* keeps a <em>frontier</em> of nodes it has reached but not yet expanded (hollow yellow rings). At every step it takes the one with the lowest <i>f</i> = <i>g</i> + <i>h</i>. <i>g</i> is the cost of the route so far (solid white line) and <i>h</i> is the straight-line distance still to go (dashed). Expanding a node adds the other edges of its triangle to the frontier; the blue lines form the search tree. A red ✕ marks an exit the unit is too big for.</p>
+      <p><strong>The result.</strong> When a node leads into the goal triangle, A* follows the tree back to the start. That gives the <em>corridor</em> (yellow triangles) and a rough path through edge midpoints (yellow line). The next section straightens it.</p>
+      <p>Midpoint costs are an approximation, so A* can now and then prefer a corridor slightly longer than the best one. This is a known weakness of searching over triangles, and the talk doesn't say how StarCraft II handles it. If the goal can't be reached at this size, the frontier runs empty and the unit walks to the closest triangle the search reached, much like units in the game walk up to a wall they can't pass.</p>
+    </div>
+    <div lang="zh">
+      <p>网格建好之后，找路就是一次图搜索。来到这一节时，A* 图层会一步一步重放搜索过程。</p>
+      <p><strong>什么是节点？</strong>这里的搜索节点是网格的一条边，即“从边 <i>k</i> 进入的三角形 <i>t</i>”，画成边中点上的一个圆点。单位能否穿过一个三角形，取决于它从哪条边进、从哪条边出，所以节点必须记住它的入口边。</p>
+      <p><strong>搜索如何进行。</strong>A* 维护一个<em>前沿</em>，即已经到达但还没展开的节点（空心黄圈）。每一步它取出 <i>f</i> = <i>g</i> + <i>h</i> 最小的那个。<i>g</i> 是到目前为止的路径代价（白色实线），<i>h</i> 是到终点剩余的直线距离（虚线）。展开一个节点时，会把所在三角形的其他边加入前沿，蓝线组成搜索树。红色 ✕ 表示单位太大、无法通过的出口。</p>
+      <p><strong>结果。</strong>当某个节点通向目标三角形时，A* 沿搜索树回溯到起点，得到<em>走廊</em>（黄色三角形）和一条穿过各边中点的粗略路径（黄线）。下一节会把它拉直。</p>
+      <p>用中点计算代价只是近似，所以 A* 偶尔会选中一条比最优解略长的走廊。这是在三角形上搜索的已知缺陷，演讲没有说明星际争霸 II 如何处理。如果以当前尺寸无法到达目标，前沿最终会被耗尽，单位就走到搜索所能到达的最近三角形。这和游戏中单位被命令到一堵过不去的墙后时会走到墙边一样。</p>
+    </div>
+    <div class="try">
+      <p class="try-h"><span lang="en">Try it</span><span lang="zh">动手试试</span></p>
+      <p lang="en">Step with ◀ ▶ under <b>Step through</b>, and read what each step did underneath the sliders. <b>Path probe</b>: left-click sets the start, right-click the goal, and either can be dragged. With the ramp walled off, pick the Thor and watch the search get rejected at the gap.</p>
+      <p lang="zh">在<b>逐步查看</b>中用 ◀ ▶ 单步前进，滑块下方会说明每一步做了什么。<b>路径探针</b>：左键设置起点，右键设置终点，两者都可拖动。堵住斜坡后选雷神，看搜索如何在缺口处被拒绝。</p>
+      <p class="btns">
+        <button class="primary" data-action="play:astar"><span lang="en">Replay the search</span><span lang="zh">重放搜索</span></button>
+        <button data-action="size:zealot"><span lang="en">Zealot</span><span lang="zh">狂热者</span></button>
+        <button data-action="size:thor"><span lang="en">Thor</span><span lang="zh">雷神</span></button>
+        <button data-action="demo:wall"><span lang="en">Wall off the ramp</span><span lang="zh">堵住斜坡</span></button>
+      </p>
+    </div>
+  </section>
+
+  <!-- 5 ---------------------------------------------------------------->
+  <section class="chapter" id="funnel"
+    data-view='{"layers":["terrain","funnel"],"tool":"probe","size":"ultralisk","probe":[17,29,45,24],"camera":[30,25,2.2]}'>
+    <h2><span lang="en">Pulling the string</span><span lang="zh">把绳子拉直</span></h2>
+    <div lang="en">
+      <p>Walking from edge midpoint to edge midpoint gives a zigzag (dotted). What we want is the shortest line through the corridor. Imagine pulling a string tight from start to goal: it only bends where it has to wrap around a corner.</p>
+      <p>The <strong>funnel algorithm</strong> finds that string in one pass over the <em>portals</em>, the edges shared by consecutive corridor triangles. We use Mikko Mononen's "simple stupid funnel" (2010). It keeps a funnel: an apex plus two rays, one to the left end of a portal (green) and one to the right end (red). Each new portal narrows one side of the funnel. When one side would cross the other, that point becomes a corner of the path and the new apex.</p>
+      <p>A disc of radius <i>r</i> needs two adjustments. Each portal is shrunk by <i>r</i> at both ends, so the string keeps its distance. Then each corner is pushed away from the obstacle vertex by <i>r</i>. This is the "expanded vertices" idea shown in the talk: the path runs through points just off the obstacle corners, not through the corners themselves. The white dashed line is the same string for a zero-radius point.</p>
+    </div>
+    <div lang="zh">
+      <p>从一条边的中点走到下一条边的中点，得到的是一条锯齿线（点线）。我们想要的是穿过走廊的最短路线。想象从起点到终点拉紧一根绳子：它只会在必须绕过拐角的地方弯折。</p>
+      <p><strong>漏斗算法</strong>只需扫描一遍<em>门户</em>（相邻走廊三角形的公共边）就能找到这根绳子。我们使用 Mikko Mononen 的“简单漏斗算法”（2010）。它维护一个漏斗：一个顶点加两条射线，一条指向门户的左端（绿色），一条指向右端（红色）。每个新门户都会收窄漏斗的一侧。当一侧将要越过另一侧时，那个点就成为路径的拐点和新的漏斗顶点。</p>
+      <p>半径为 <i>r</i> 的圆盘需要两处调整。每个门户两端各收缩 <i>r</i>，让绳子保持距离；然后把每个拐点从障碍顶点向外推 <i>r</i>。这就是演讲中展示的“扩展顶点”思路：路径经过障碍拐角外侧附近的点，而不是拐角本身。白色虚线是同一根绳子在半径为零时的样子。</p>
+    </div>
+    <div class="try">
+      <p class="try-h"><span lang="en">Try it</span><span lang="zh">动手试试</span></p>
+      <p lang="en">Step through the funnel with the slider in <b>Step through</b>, or replay it. Change the unit type and watch the corners move outward (red circles).</p>
+      <p lang="zh">用<b>逐步查看</b>中的滑块单步查看漏斗，或直接重放。切换单位类型，观察拐点如何向外移动（红色圆圈）。</p>
+      <p class="btns">
+        <button class="primary" data-action="play:funnel"><span lang="en">Replay the funnel</span><span lang="zh">重放漏斗</span></button>
+        <button data-action="size:zergling"><span lang="en">Zergling</span><span lang="zh">跳虫</span></button>
+        <button data-action="size:thor"><span lang="en">Thor</span><span lang="zh">雷神</span></button>
+      </p>
+    </div>
+  </section>
+
+  <!-- 5b --------------------------------------------------------------->
+  <section class="chapter" id="cache"
+    data-view='{"layers":["terrain","cache","path"],"tool":"probe","size":"zealot","probe":[20,10,56,36],"camera":[38,23,1.6]}'>
+    <h2><span lang="en">When the goal moves: reusing the last path</span><span lang="zh">目的地变了：复用上一次的路径</span></h2>
+    <div lang="en">
+      <p>Players change their minds constantly. They chase a retreating enemy, re-click a few cells over to fine-tune a position, or order units to follow another unit that keeps moving. Most of the new route is the same as the old one, so running A* from scratch every time wastes work.</p>
+      <p><strong>What is cached.</strong> The previous result: its corridor (the chain of triangles) and the pulled-tight waypoints. As the unit walks, the triangles it has already left are dropped from the front, so the cache is always "the rest of the corridor, from here to the old goal".</p>
+      <p><strong>When the goal changes</strong>, try the cheap cases first:</p>
+      <ul>
+        <li><b>Hit.</b> The new goal lies in a triangle of the old corridor, for example a click back along the route. Cut the corridor at that triangle and re-run the funnel. No graph search at all.</li>
+        <li><b>Repair.</b> Search <em>backwards from the new goal</em> until the search touches the old corridor, then splice: the old corridor up to the touching triangle, plus the short new piece. The search gets a small budget (64 nodes here), so it only succeeds when the new goal is near the old path, and then it is far smaller than a full search.</li>
+        <li><b>Fall back.</b> If the budget runs out, run full A*, and its result becomes the new cache.</li>
+      </ul>
+      <p>The funnel always runs on the final corridor, so the path is still pulled tight. The cost of a repair is quality: the corridor is forced to follow the old route, so it can be a little longer than the best one. Engines therefore also re-plan from scratch now and then, for example when a unit has walked far enough or the frame has spare time. A cache is also tied to the mesh: when a building goes up, triangle ids change and every cached corridor must be thrown away.</p>
+      <p class="aside">This section is our reconstruction: the talk summaries don't say how StarCraft II caches paths. The idea is close to the <em>path corridor</em> in the open-source Recast/Detour navigation library, which adjusts a unit's corridor when its target moves a little instead of searching again.</p>
+    </div>
+    <div lang="zh">
+      <p>玩家随时都在改主意：追击撤退的敌人、往旁边补点几下右键微调位置，或者让单位跟随一个一直在移动的目标。新路线的大部分和旧路线一样，每次都从头跑 A* 是在做重复的工作。</p>
+      <p><strong>缓存什么。</strong>上一次的结果：它的走廊（三角形序列）和拉直后的路径点。单位往前走时，已经离开的三角形会从走廊前端去掉，所以缓存始终是“从当前位置到旧目的地的剩余走廊”。</p>
+      <p><strong>目的地改变时</strong>，先试便宜的情况：</p>
+      <ul>
+        <li><b>命中。</b>新目的地落在旧走廊的某个三角形里，比如往回点在路线上。在那个三角形处截断走廊，重跑一遍漏斗即可，完全不用图搜索。</li>
+        <li><b>修补。</b><em>从新目的地往回搜索</em>，直到碰到旧走廊，然后拼接：旧走廊保留到碰到的那个三角形，再接上新搜出的一小段。修补搜索有很小的预算（这里是 64 个节点），只有新目的地离旧路线不远时才会成功；成功时它比完整搜索小得多。</li>
+        <li><b>回退。</b>预算用完了，就做完整 A*，结果成为新的缓存。</li>
+      </ul>
+      <p>漏斗总是在最终的走廊上运行，所以路径依然是拉直的。修补的代价是路线质量：走廊被迫沿着旧路线走，可能比最优路线略长。所以引擎通常还会隔一段时间从头重新规划一次，比如单位已经走了足够远，或者这一帧有空闲时间。缓存也和网格绑定：一旦造了建筑，三角形编号会变，所有缓存的走廊都必须丢弃。</p>
+      <p class="aside">这一节是我们的复原：演讲的整理资料没有提到星际争霸 II 如何缓存路径。这个思路接近开源导航库 Recast/Detour 中的“路径走廊”（path corridor）：目标小幅移动时调整单位的走廊，而不是重新搜索。</p>
+    </div>
+    <div class="try">
+      <p class="try-h"><span lang="en">Try it</span><span lang="zh">动手试试</span></p>
+      <p lang="en">Right-click or drag the goal to change the destination; the result becomes the new cache when you let go. The legend compares this re-plan with a full A* from scratch: green triangles are reused, blue ones were searched, and the dashed line is the old path.</p>
+      <p lang="zh">右键点击或拖动终点来改变目的地，松开鼠标后，新结果就成为新的缓存。图例对比本次重规划和从头做完整 A* 的开销：绿色三角形是复用的，蓝色是新搜索的，虚线是旧路线。</p>
+      <p class="btns">
+        <button class="primary" data-action="cache:hit"><span lang="en">Goal back on the old path</span><span lang="zh">目的地落在旧路线上</span></button>
+        <button class="primary" data-action="cache:near"><span lang="en">Goal a few cells away</span><span lang="zh">目的地挪到旁边</span></button>
+        <button data-action="cache:far"><span lang="en">Goal across the map</span><span lang="zh">目的地挪到地图另一头</span></button>
+        <button data-action="cache:reset"><span lang="en">Start over</span><span lang="zh">重新开始</span></button>
+      </p>
+    </div>
+  </section>
+
+  <!-- 6 ---------------------------------------------------------------->
+  <section class="chapter" id="steering"
+    data-view='{"layers":["terrain","units","path","steering"],"tool":"command","camera":[56,14,2]}'>
+    <h2><span lang="en">Moving through a crowd</span><span lang="zh">穿过人群</span></h2>
+    <div lang="en">
+      <p>The mesh knows nothing about units. According to summaries of the talk, StarCraft II handles other units with a steering model based on Craig Reynolds' <em>boids</em> (1987): every tick, each unit combines a few simple urges, and the group behaviour emerges from them.</p>
+      <p>Our version mixes three:</p>
+      <ul>
+        <li><span class="key-follow">Follow</span>: head for the next waypoint, and slow down on the final approach.</li>
+        <li><span class="key-sep">Separation</span>: ease away from neighbours you are crowding.</li>
+        <li><span class="key-avoid">Avoidance</span>: look a short time ahead (the dashed line). If a collision is coming, steer sideways, away from where it would happen. Summaries mention "horizon analysis" without detail, so this is our interpretation.</li>
+      </ul>
+      <p>After steering, collisions are resolved directly: overlapping discs are pushed apart, and units are pushed back out of walls.</p>
+      <p>The weights are ours. Blizzard's aren't public, and tuning them is where most of the feel of a game's movement comes from.</p>
+    </div>
+    <div lang="zh">
+      <p>导航网格对单位一无所知。根据演讲的整理资料，星际争霸 II 用一个基于 Craig Reynolds 的 <em>Boids</em>（1987）的转向模型来处理其他单位：每一帧，每个单位把几种简单的“冲动”组合起来，群体行为就从中自然涌现。</p>
+      <p>我们的版本混合了三种：</p>
+      <ul>
+        <li><span class="key-follow">跟随</span>：朝下一个路径点前进，接近终点时减速。</li>
+        <li><span class="key-sep">分离</span>：和挤得太近的邻居稍微拉开距离。</li>
+        <li><span class="key-avoid">避让</span>：向前看一小段时间（虚线）。如果即将相撞，就侧向转开，远离预计的碰撞点。整理资料提到了 "horizon analysis"（前瞻分析）但没有细节，所以这是我们的理解。</li>
+      </ul>
+      <p>转向之后再直接处理碰撞：重叠的圆盘被推开，单位被推出墙外。</p>
+      <p>权重是我们自己定的。暴雪的参数没有公开，而一款游戏的移动手感，大部分就来自对这些参数的调校。</p>
+    </div>
+    <div class="try">
+      <p class="try-h"><span lang="en">Try it</span><span lang="zh">动手试试</span></p>
+      <p lang="en">Marines and Zerglings cross paths between two thirds. Run it with avoidance on, then off, and try the horizon slider in <b>Steering</b>.</p>
+      <p lang="zh">陆战队员和跳虫在两个三矿之间迎面交错。分别在开启和关闭避让时运行，再试试<b>转向</b>面板中的前瞻时间滑块。</p>
+      <p class="btns">
+        <button class="primary" data-action="demo:cross"><span lang="en">Two groups crossing</span><span lang="zh">两队交错</span></button>
+        <button data-action="param:avoidance=false"><span lang="en">Avoidance off</span><span lang="zh">关闭避让</span></button>
+        <button data-action="param:avoidance=true"><span lang="en">Avoidance on</span><span lang="zh">开启避让</span></button>
+      </p>
+    </div>
+  </section>
+
+  <!-- 7 ---------------------------------------------------------------->
+  <section class="chapter" id="pushing"
+    data-view='{"layers":["terrain","units","path","steering"],"tool":"command","camera":[56,14,2]}'>
+    <h2><span lang="en">Pushing, arriving, re-planning</span><span lang="zh">推挤、到达与重新规划</span></h2>
+    <div lang="en">
+      <p>When the crowd is your own army, three rules matter a lot.</p>
+      <p><strong>Push priority.</strong> In the StarCraft II data editor, every unit has a push priority. A higher-priority unit can shove lower-priority allies out of its way, and units of opposing players never push each other. Blizzard has changed these values in balance patches: patch 4.13.0 raised them for the Thor and the Siege Tank to help those units through clumps of small friendly units. In the sandbox (where every unit belongs to one player) the Ultralisk and Thor outrank the small units, and a moving unit outranks an idle one of the same priority. Idle units therefore step aside (orange ring) instead of blocking a column.</p>
+      <p><strong>Arrival.</strong> Tell twenty units to go to one point and only one can stand on it. We stop each unit when it reaches the goal, or when it touches a group-mate that has already arrived nearby, so the group settles into a blob around the click. The rule is ours. The game visibly does something similar, but it isn't documented.</p>
+      <p><strong>Re-planning.</strong> A unit that stops making progress plans a new path from where it stands. Forum discussions of StarCraft II describe the same behaviour.</p>
+      <p>Brood War had a fixed "magic box": a group ordered to a point outside it kept its formation. StarCraft II groups tend to converge and clump instead. The <b>Keep formation</b> option of the Command tool lets you compare the two.</p>
+    </div>
+    <div lang="zh">
+      <p>当人群是你自己的部队时，有三条规则非常重要。</p>
+      <p><strong>推挤优先级。</strong>在星际争霸 II 的数据编辑器中，每个单位都有一个推挤优先级。优先级高的单位可以把优先级低的友军推开，不同玩家的单位则永远不会互相推挤。暴雪在平衡补丁中调整过这些数值：4.13.0 补丁提高了雷神和攻城坦克的推挤优先级，帮助它们穿过成团的小型友军。在沙盒中（所有单位属于同一玩家），雷兽和雷神的优先级高于小单位，而同等优先级下移动中的单位高于静止的单位。因此静止单位会让开（橙色圆圈），而不是堵住行军队列。</p>
+      <p><strong>到达。</strong>命令二十个单位去同一个点，只有一个能站在那里。我们让单位在到达目标时停下，或者在碰到附近已经到达的同组单位时停下，于是整组单位会在点击位置周围聚成一团。这条规则是我们定的。游戏中能看到类似的行为，但没有文档说明。</p>
+      <p><strong>重新规划。</strong>一个单位如果停滞不前，就从当前位置重新规划路径。关于星际争霸 II 的论坛讨论也描述过同样的行为。</p>
+      <p>母巢之战有一个固定大小的“魔法框”：命令一组单位前往魔法框之外的点时，它们会保持阵型。星际争霸 II 的部队则倾向于汇聚成团。指挥工具里的<b>保持阵型</b>选项可以让你对比两者。</p>
+    </div>
+    <div class="try">
+      <p class="try-h"><span lang="en">Try it</span><span lang="zh">动手试试</span></p>
+      <p lang="en">A Thor marches through 30 idle Zerglings. Toggle <b>Pushing</b> and run it again. Then try the wall-off: 22 units and a one-cell gap. Turning separation <em>off</em> gets them through faster, because the urge to spread out works against the need to queue.</p>
+      <p lang="zh">一台雷神穿过 30 只静止的跳虫。切换<b>推挤</b>后再运行一次。然后试试堵口：22 个单位挤一个一格宽的缺口。<em>关闭</em>分离反而能让它们更快通过，因为“散开”的冲动和“排队”的需要互相冲突。</p>
+      <p class="btns">
+        <button class="primary" data-action="demo:push"><span lang="en">Push through idle units</span><span lang="zh">推开静止单位</span></button>
+        <button data-action="param:pushing=false"><span lang="en">Pushing off</span><span lang="zh">关闭推挤</span></button>
+        <button data-action="param:pushing=true"><span lang="en">Pushing on</span><span lang="zh">开启推挤</span></button>
+      </p>
+      <p class="btns">
+        <button class="primary" data-action="demo:gap"><span lang="en">22 units, one gap</span><span lang="zh">22 个单位，一个缺口</span></button>
+        <button data-action="param:separation=false"><span lang="en">Separation off</span><span lang="zh">关闭分离</span></button>
+        <button data-action="param:separation=true"><span lang="en">Separation on</span><span lang="zh">开启分离</span></button>
+      </p>
+    </div>
+  </section>
+
+  <!-- 8 ---------------------------------------------------------------->
+  <section class="chapter" id="together"
+    data-view='{"layers":["terrain","cdt","search","funnel","path","units","steering"],"tool":"command","camera":[56,36,1]}'>
+    <h2><span lang="en">All the layers at once</span><span lang="zh">所有图层一起看</span></h2>
+    <div lang="en">
+      <p>Here is the whole loop. Send a group across the map, then switch to the <b>Building</b> tool and drop a building in front of the column. The mesh rebuilds, every moving unit plans a new path through the new triangles, and steering sorts out the crowd that piles up at the new corner.</p>
+      <p>Select a single unit to see its own search and funnel. Each unit plans with its own radius, so a Thor and a Zergling ordered to the same spot can take different routes.</p>
+    </div>
+    <div lang="zh">
+      <p>这就是完整的循环。派一组单位横穿地图，然后切换到<b>建筑</b>工具，在行军队列前方放一个建筑。网格会重建，每个移动中的单位都会在新的三角形中重新规划路径，而转向逻辑会处理新拐角处堆起来的人群。</p>
+      <p>选中单个单位可以看到它自己的搜索和漏斗。每个单位都按自己的半径规划，所以命令雷神和跳虫去同一个地方，它们可能走不同的路线。</p>
+    </div>
+    <div class="try">
+      <p class="try-h"><span lang="en">Try it</span><span lang="zh">动手试试</span></p>
+      <p class="btns">
+        <button data-action="demo:gap"><span lang="en">Send a group</span><span lang="zh">派出一组单位</span></button>
+        <button data-action="tool:building"><span lang="en">Building tool</span><span lang="zh">建筑工具</span></button>
+        <button data-action="load:maze"><span lang="en">Load the maze</span><span lang="zh">加载迷宫</span></button>
+        <button data-action="load:melee"><span lang="en">Back to the four-player map</span><span lang="zh">回到四人地图</span></button>
+      </p>
+    </div>
+  </section>
+
+  <section class="refs">
+    <h3><span lang="en">Sources</span><span lang="zh">参考资料</span></h3>
+    <ol class="sources">
+      <li>J. Anhalt, A. Kring, N. Sturtevant. <a href="https://www.gdcvault.com/play/1014514/AI-Navigation-It-s-Not">AI Navigation: It's Not a Solved Problem – Yet</a>. GDC 2011 AI Summit.</li>
+      <li>T. Chayen. <a href="https://tchayen.com/open-problems-of-a-star-for-any-angle-pathfinding">Open problems of A* for any-angle pathfinding</a>.</li>
+      <li>jdtec. <a href="https://www.jdxdev.com/blog/author/jdtec/">RTS pathfinding series</a>.</li>
+      <li>D. Demyen, M. Buro. <a href="https://skatgame.net/mburo/ps/thesis_demyen_2006.pdf">Efficient Triangulation-Based Pathfinding</a>. 2006.</li>
+      <li>M. Mononen. Simple Stupid Funnel Algorithm. 2010.</li>
+      <li>M. Mononen. <a href="https://github.com/recastnavigation/recastnavigation">Recast &amp; Detour</a> navigation library (path corridor).</li>
+      <li>C. Reynolds. <a href="https://www.red3d.com/cwr/boids/">Boids</a>. 1987.</li>
+      <li>Blizzard. <a href="https://news.blizzard.com/en-us/article/23471116/starcraft-ii-4-13-0-ptr-patch-notes">StarCraft II 4.13.0 PTR patch notes</a>.</li>
+      <li>Liquipedia. <a href="https://liquipedia.net/starcraft/Magic_Boxes">Magic Boxes</a>.</li>
+    </ol>
+  </section>
+  <footer class="foot">
+    <span lang="en">StarCraft is a trademark of Blizzard Entertainment; unit names are used for reference. The map, icons and terrain art are original drawings, not game assets. Code: plain JavaScript, no dependencies.</span>
+    <span lang="zh">星际争霸是暴雪娱乐的商标，文中单位名称仅作指代。地图、图标和地形美术均为原创绘制，并非游戏素材。代码：纯 JavaScript，无依赖。</span>
+  </footer>
+</article>
+
+<!-- ================================================================ LAB -->
+<aside id="lab">
+  <div class="lab-bar">
+    <div class="storyline">
+      <span class="sl-label" data-i18n="sl.label">故事线</span>
+      <ol id="sl-steps" class="sl-steps"></ol>
+      <label class="switch" data-i18n-title="sl.followTip">
+        <input id="auto-view" type="checkbox" checked>
+        <span class="track"><span class="knob"></span></span>
+        <span class="switch-text" data-i18n="follow">跟随故事线</span>
+      </label>
+    </div>
+    <span class="spacer"></span>
+    <button id="lang-toggle" class="btn" data-i18n="lang.switch">中文</button>
+    <button id="play" class="btn">Pause</button>
+    <select id="speed" class="btn" data-i18n-title="speed">
+      <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+      <option value="1" selected>1×</option><option value="2">2×</option>
+    </select>
+  </div>
+  <div id="tools" class="toolbar"></div>
+  <div id="canvas-wrap">
+    <div id="canvas-box">
+      <canvas id="view"></canvas>
+      <div id="toast"></div>
+      <div id="scene-badge"><span class="sb-dot"></span><span id="sb-text"></span><button id="sb-action" class="sb-btn"></button></div>
+      <div id="scene-card"><small id="sc-num"></small><b id="sc-title"></b></div>
+      <div id="wheel-hint"></div>
+      <div class="map-ctl">
+        <button id="zoom-in" class="mc" data-i18n-title="zoomIn">+</button>
+        <output id="zoom-v">1.0×</output>
+        <button id="zoom-out" class="mc" data-i18n-title="zoomOut">−</button>
+        <button id="reset-view" class="mc fit" data-i18n-title="resetView">⤢</button>
+      </div>
+      <canvas id="minimap" data-i18n-title="minimap"></canvas>
+    </div>
+  </div>
+  <p class="view-hint hint" data-i18n-html="hint.zoom"></p>
+  <div class="stats">
+    <div><b data-i18n="stat.mesh">Mesh</b><span id="stat-mesh"></span></div>
+    <div><b data-i18n="stat.path">Path</b><span id="stat-path"></span></div>
+    <div><b data-i18n="stat.sim">Sim</b><span id="stat-sim"></span></div>
+  </div>
+
+  <div class="panels">
+    <section class="panel p-layers">
+      <h3 data-i18n="panel.layers">Layers</h3>
+      <div id="layers"></div>
+    </section>
+
+    <section class="panel p-tool">
+      <h3 data-i18n="panel.tool">Tool</h3>
+      <div class="tool-opt" data-for="command">
+        <p class="hint" data-i18n-html="hint.command"></p>
+        <label class="check"><input id="formation" type="checkbox"> <span data-i18n="formation"></span></label>
+        <p><button id="select-all" class="btn" data-i18n="selectAll"></button></p>
+      </div>
+      <div class="tool-opt" data-for="building">
+        <p class="hint" data-i18n-html="hint.building"></p>
+        <div id="bsize" class="chips"><button class="chip" data-v="2">2×2</button><button class="chip" data-v="3">3×3</button><button class="chip" data-v="4">4×4</button><button class="chip" data-v="5">5×5</button></div>
+      </div>
+      <div class="tool-opt" data-for="blocker"><p class="hint" data-i18n-html="hint.blocker"></p></div>
+      <div class="tool-opt" data-for="erase"><p class="hint" data-i18n-html="hint.erase"></p></div>
+      <div class="tool-opt" data-for="spawn">
+        <p class="hint" data-i18n-html="hint.spawn"></p>
+        <div id="scount" class="chips"><button class="chip" data-v="1">×1</button><button class="chip" data-v="5">×5</button><button class="chip" data-v="10">×10</button><button class="chip" data-v="20">×20</button></div>
+      </div>
+      <div class="tool-opt" data-for="probe">
+        <p class="hint" data-i18n-html="hint.probe"></p>
+        <p><button id="clear-probe" class="btn" data-i18n="clearProbe"></button></p>
+      </div>
+    </section>
+
+    <section class="panel p-size">
+      <h3 data-i18n="panel.size" data-i18n-title="hint.sizeTip">Unit type</h3>
+      <div id="sizes" class="unit-tiles"></div>
+      <label class="slider"><span data-i18n="radius">radius</span> <input id="radius" type="range" min="0.25" max="1.5" step="0.125"> <output id="radius-v"></output></label>
+    </section>
+
+    <section class="panel p-step">
+      <h3 data-i18n="panel.step">Step through</h3>
+      <p class="hint" id="pb-source"></p>
+      <div class="pb">
+        <span class="pb-l" data-i18n="pb.astar">A* search</span>
+        <button id="pb-astar-prev" class="btn sm">◀</button>
+        <input id="pb-astar" type="range" min="0" value="0">
+        <button id="pb-astar-next" class="btn sm">▶</button>
+        <button id="pb-astar-play" class="btn sm" data-i18n="replay">Replay</button>
+        <output id="pb-astar-v"></output>
+      </div>
+      <p id="pb-info" class="pb-info"></p>
+      <div class="pb">
+        <span class="pb-l" data-i18n="pb.funnel">Funnel</span>
+        <button id="pb-funnel-prev" class="btn sm">◀</button>
+        <input id="pb-funnel" type="range" min="0" value="0">
+        <button id="pb-funnel-next" class="btn sm">▶</button>
+        <button id="pb-funnel-play" class="btn sm" data-i18n="replay">Replay</button>
+        <output id="pb-funnel-v"></output>
+      </div>
+    </section>
+
+    <section class="panel p-steer">
+      <h3 data-i18n="panel.steer">Steering</h3>
+      <label class="check"><input id="p-separation" type="checkbox"> <span data-i18n="p.separation"></span></label>
+      <label class="check"><input id="p-avoidance" type="checkbox"> <span data-i18n="p.avoidance"></span></label>
+      <label class="check"><input id="p-pushing" type="checkbox"> <span data-i18n="p.pushing"></span></label>
+      <label class="check"><input id="p-arrival" type="checkbox"> <span data-i18n="p.arrival"></span></label>
+      <label class="slider"><span data-i18n="w.sep"></span> <input id="p-wSep" type="range" min="0" max="3" step="0.1"> <output id="v-wSep"></output></label>
+      <label class="slider"><span data-i18n="w.avoid"></span> <input id="p-wAvoid" type="range" min="0" max="3" step="0.1"> <output id="v-wAvoid"></output></label>
+      <label class="slider"><span data-i18n="w.horizon"></span> <input id="p-horizon" type="range" min="0.2" max="3" step="0.1"> <output id="v-horizon"></output></label>
+    </section>
+
+    <section class="panel p-map">
+      <h3 data-i18n="panel.map">Map</h3>
+      <p class="row"><select id="map" class="btn"></select> <button id="load-map" class="btn" data-i18n="load"></button></p>
+      <p class="row"><button id="clear-units" class="btn" data-i18n="clearUnits"></button></p>
+      <p class="hint" data-i18n="hint.map"></p>
+    </section>
+  </div>
+</aside>
+</div>
+
+<script src="js/i18n.js"></script>
+<script src="js/geom.js"></script>
+<script src="js/cdt.js"></script>
+<script src="js/navmesh.js"></script>
+<script src="js/astar.js"></script>
+<script src="js/funnel.js"></script>
+<script src="js/pathcache.js"></script>
+<script src="js/world.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/render.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
