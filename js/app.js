@@ -579,7 +579,7 @@
       sp.append(el('button', {
         class: 'chip unit-chip', 'data-size': id, onclick: () => setSize(id),
         title: t('unit.' + id) + ' — ' + t('unit.sub', { faction: t('faction.' + p.faction), r: p.r, speed: p.speed }),
-      }, NAV.Icons.iconCanvas(id, p.color, 28),
+      }, NAV.Icons.iconCanvas(id, p.color, 34),
         el('b', {}, t('unit.' + id)), el('small', {}, 'r ' + p.r)));
     }
   }
